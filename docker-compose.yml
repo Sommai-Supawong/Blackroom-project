@@ -1,0 +1,22 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: blackroom-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: blackroom
+      POSTGRES_PASSWORD: blackroom
+      POSTGRES_DB: blackroom
+      TZ: Asia/Bangkok
+    ports:
+      - "5432:5432"
+    volumes:
+      - blackroom_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U blackroom -d blackroom"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  blackroom_postgres_data:

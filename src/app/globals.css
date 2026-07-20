@@ -1,0 +1,46 @@
+@import "tailwindcss";
+
+:root {
+  --background: #07080b;
+  --surface: #111318;
+  --surface-soft: #181b22;
+  --foreground: #f8fafc;
+  --muted: #a1a1aa;
+  --border: rgba(255, 255, 255, 0.1);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  min-width: 320px;
+  background: var(--background);
+}
+
+body {
+  min-height: 100vh;
+  margin: 0;
+  background:
+    radial-gradient(circle at 20% 10%, rgba(124, 58, 237, 0.12), transparent 34rem),
+    var(--background);
+  color: var(--foreground);
+  font-family:
+    Arial,
+    "Noto Sans Thai",
+    sans-serif;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+::selection {
+  background: rgba(139, 92, 246, 0.4);
+}

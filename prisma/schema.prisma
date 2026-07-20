@@ -1,0 +1,249 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  STUDENT
+  ADMIN
+  SUPER_ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum ReservationType {
+  USER_BOOKING
+  ADMIN_BLOCK
+}
+
+enum ReservationState {
+  ACTIVE
+  CANCELLED
+}
+
+enum PurposeCategory {
+  CAPSTONE_PROJECT
+  SOFTWARE_PROJECT
+  TEAM_MEETING
+  SELF_LEARNING
+  STUDENT_ACTIVITY
+  OTHER
+}
+
+enum AuditAction {
+  USER_CREATED
+  USER_ROLE_CHANGED
+  USER_SUSPENDED
+  USER_REACTIVATED
+  PROFILE_CREATED
+  PROFILE_UPDATED
+  BOOKING_CREATED
+  BOOKING_CANCELLED
+  ROOM_BLOCK_CREATED
+  ROOM_BLOCK_CANCELLED
+  ROOM_CREATED
+  ROOM_UPDATED
+  POLICY_UPDATED
+  SETTING_UPDATED
+  AUTH_LOGIN_SUCCEEDED
+  AUTH_LOGIN_REJECTED
+}
+
+enum AuditTargetType {
+  USER
+  STUDENT_PROFILE
+  RESERVATION
+  ROOM
+  ROOM_POLICY
+  SYSTEM_SETTING
+  AUTH
+}
+
+model User {
+  id            String     @id @default(cuid())
+  name          String?    @db.VarChar(150)
+  email         String     @unique @db.VarChar(255)
+  emailVerified DateTime?  @db.Timestamptz(3)
+  image         String?    @db.Text
+  role          UserRole   @default(STUDENT)
+  status        UserStatus @default(ACTIVE)
+  createdAt     DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime   @updatedAt @db.Timestamptz(3)
+
+  profile               StudentProfile?
+  accounts              Account[]
+  sessions              Session[]
+  reservationsCreated   Reservation[] @relation("ReservationCreator")
+  reservationsCancelled Reservation[] @relation("ReservationCanceller")
+  auditLogs             AuditLog[]
+  systemSettingsUpdated SystemSetting[]
+
+  @@index([role, status])
+  @@index([createdAt])
+}
+
+model StudentProfile {
+  id                 String   @id @default(cuid())
+  userId             String   @unique
+  studentId          String   @unique @db.VarChar(9)
+  firstName          String   @db.VarChar(100)
+  lastName           String   @db.VarChar(100)
+  displayName        String?  @db.VarChar(100)
+  entryYearCode      String   @db.VarChar(2)
+  entryYearBuddhist  Int
+  yearLevel          Int
+  createdAt          DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime @updatedAt @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([yearLevel])
+  @@index([entryYearBuddhist])
+}
+
+model Room {
+  id           String   @id @default(cuid())
+  slug         String   @unique @db.VarChar(80)
+  name         String   @db.VarChar(150)
+  description  String?  @db.Text
+  location     String?  @db.VarChar(255)
+  capacity     Int?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
+
+  policy       RoomPolicy?
+  reservations Reservation[]
+
+  @@index([isActive])
+}
+
+model RoomPolicy {
+  id                 String   @id @default(cuid())
+  roomId             String   @unique
+  timezone           String   @default("Asia/Bangkok") @db.VarChar(80)
+  openTimeMinutes    Int      @default(510)
+  closeTimeMinutes   Int      @default(960)
+  slotMinutes        Int      @default(30)
+  minDurationMinutes Int      @default(60)
+  maxDurationMinutes Int      @default(240)
+  maxAdvanceDays     Int      @default(7)
+  weeklyLimit        Int      @default(2)
+  activeWeekdays     Int[]    @default([1, 2, 3, 4, 5])
+  createdAt          DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime @updatedAt @db.Timestamptz(3)
+
+  room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
+}
+
+model Reservation {
+  id                 String             @id @default(cuid())
+  roomId             String
+  type               ReservationType
+  state              ReservationState   @default(ACTIVE)
+  startsAt           DateTime           @db.Timestamptz(3)
+  endsAt             DateTime           @db.Timestamptz(3)
+  createdById        String
+  purpose            PurposeCategory?
+  purposeNote        String?            @db.VarChar(300)
+  title              String?            @db.VarChar(150)
+  idempotencyKey     String?            @unique @db.VarChar(100)
+  cancelledAt        DateTime?          @db.Timestamptz(3)
+  cancelledById      String?
+  cancellationReason String?            @db.VarChar(300)
+  createdAt          DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime           @updatedAt @db.Timestamptz(3)
+
+  room Room @relation(fields: [roomId], references: [id], onDelete: Restrict)
+
+  createdBy   User  @relation("ReservationCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  cancelledBy User? @relation("ReservationCanceller", fields: [cancelledById], references: [id], onDelete: SetNull)
+
+  @@index([roomId, startsAt])
+  @@index([roomId, endsAt])
+  @@index([createdById, startsAt])
+  @@index([state, startsAt])
+  @@index([type, state])
+  @@index([cancelledById])
+}
+
+model AuditLog {
+  id          String          @id @default(cuid())
+  actorUserId String?
+  action      AuditAction
+  targetType  AuditTargetType
+  targetId    String?         @db.VarChar(191)
+  requestId   String?         @db.VarChar(100)
+  ipHash      String?         @db.VarChar(128)
+  userAgent   String?         @db.Text
+  before      Json?
+  after       Json?
+  metadata    Json?
+  createdAt   DateTime        @default(now()) @db.Timestamptz(3)
+
+  actor User? @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([actorUserId, createdAt])
+  @@index([targetType, targetId])
+  @@index([action, createdAt])
+  @@index([requestId])
+}
+
+model SystemSetting {
+  id          String   @id @default(cuid())
+  key         String   @unique @db.VarChar(100)
+  value       Json
+  updatedById String?
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  updatedBy User? @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@index([updatedById])
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime @db.Timestamptz(3)
+
+  @@unique([identifier, token])
+}
